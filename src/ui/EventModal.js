@@ -72,10 +72,11 @@ export class EventModal {
     const showPassBlock  = hasTiers && status !== 'available';
     const challengeRows  = challenges.length;
     const TIER_BLOCK_H   = showPassBlock ? 136 : 0;
-    const SET_HEADER_H   = showSetBlock ? 22 : 0;
+    const SET_HEADER_H   = showSetBlock ? 32 : 0;   // set label + daily-reset hint
     const ENDED_BANNER_H = ended ? 28 : 0;
 
-    const PH = 108                      // header + desc + reward
+    const PH = 108                      // header + desc
+             + (ev?.reward ? 38 : 0)    // reward row
              + ENDED_BANNER_H           // ended banner
              + SET_HEADER_H             // current set label + progress pill
              + challengeRows * 74       // challenge rows
@@ -193,7 +194,16 @@ export class EventModal {
 
       this._content.addChild(setLabel);
       this._content.addChild(reward);
-      cursor += 22;
+      cursor += 16;
+
+      // The ladder starts over every day; tokens carry across days.
+      const resetHint = new Text({
+        text: 'Ladder resets daily at 12:00 AM Eastern  ·  tokens carry over',
+        style: { fontSize: 9, fill: COLORS.text_dim, fontFamily: FONT },
+      });
+      resetHint.x = rx; resetHint.y = cursor;
+      this._content.addChild(resetHint);
+      cursor += 16;
     }
 
     // ── Challenge rows ────────────────────────────────────────────────────────

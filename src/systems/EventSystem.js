@@ -170,6 +170,24 @@ const SNAPSHOT_TYPES    = new Set(['reach_harmony', 'have_fish', 'have_coral']);
 // Days past endDate before state.event is fully cleared.
 const END_GRACE_DAYS = 2;
 
+// ── Daily ladder reset ────────────────────────────────────────────────────────
+// The quest ladder starts over every day at 12:00 AM Eastern: set progress,
+// claimed sets and the current set index go back to the first rung, so each
+// day is a fresh climb. Tokens (balance and earned), milestones and exclusives
+// are NOT touched — they belong to the event, not the day. Each occurrence
+// remembers the Eastern calendar day its ladder was last reset on (`ladderDay`).
+// America/New_York follows daylight saving, so "midnight Eastern" is EST in
+// winter and EDT in summer, which is what players on the East Coast expect.
+export const LADDER_TIMEZONE = 'America/New_York';
+const _ladderDayFmt = new Intl.DateTimeFormat('en-CA', {
+  timeZone: LADDER_TIMEZONE, year: 'numeric', month: '2-digit', day: '2-digit',
+});
+
+/** Today's calendar day in the ladder's time zone, as 'YYYY-MM-DD'. */
+export function ladderDay(now = new Date()) {
+  return _ladderDayFmt.format(now);   // en-CA formats as YYYY-MM-DD
+}
+
 let _onChange    = null;
 let _onExclusive = null;   // (speciesId: string) => void
 
@@ -290,6 +308,8 @@ function _buildFromDef(def) {
     ended:       false,
     currentSetIdx:  0,
     setsClaimed:    [],
+    ladderDay:      ladderDay(),   // Eastern day the ladder was last reset on
+    rewardClaimed:  false,         // the event's base reward is paid once per occurrence
     eventTokens:    0,
     tiersUnlocked:  [],
     questSets:   sets,
@@ -319,10 +339,38 @@ function _updateStatus() {
   const ev = state.event;
   if (!ev || ev.status === 'claimed' || ev.status === 'available') return;
   const allSetsClaimed = ev.questSets && ev.setsClaimed.length >= ev.questSets.length;
-  if (allSetsClaimed && ev.status !== 'complete') {
-    ev.status = 'complete';
+  if (!allSetsClaimed) return;
+  // Topping the ladder a second day pays its set tokens but not the base
+  // reward again, so it goes straight to 'claimed'.
+  const next = ev.rewardClaimed ? 'claimed' : 'complete';
+  if (ev.status !== next) {
+    ev.status = next;
     _onChange?.();
   }
+}
+
+/** Put the ladder back on its first rung; tokens, tiers and exclusives stay. */
+function _resetLadder(ev, day) {
+  for (const set of ev.questSets) {
+    for (const c of set.challenges) { c.progress = 0; c.done = false; }
+  }
+  ev.currentSetIdx = 0;
+  ev.setsClaimed   = [];
+  ev.ladderDay     = day;
+  // A finished ladder reopens; an unjoined event stays unjoined.
+  if (ev.status === 'complete' || ev.status === 'claimed') ev.status = 'active';
+}
+
+/** Reset the ladder once the Eastern calendar day has rolled over. */
+function _checkLadderDay() {
+  const ev = state.event;
+  if (!ev?.questSets || ev.ended) return;
+  const day = ladderDay();
+  if (!ev.ladderDay) { ev.ladderDay = day; return; }   // save from before daily ladders: keep its progress today
+  if (ev.ladderDay === day) return;
+  _resetLadder(ev, day);
+  checkEventSnapshots();   // the first set's snapshot goals may already be met
+  _onChange?.();
 }
 
 /** Flip `ended` once past endDate; clear event after grace period. */
@@ -370,6 +418,7 @@ export function initEventSystem(onChange, onExclusive) {
   if (state.event?.id === def.id) {
     _migrateLegacy(def);
     _checkEventEnd();
+    _checkLadderDay();
     checkEventSnapshots();
     return;
   }
@@ -402,6 +451,8 @@ function _migrateLegacy(def) {
     ev.pass = { tiers: def.pass.tiers.map(t => ({ ...t })) };
   }
   if (ev.ended === undefined) ev.ended = false;
+  // Before daily ladders, 'claimed' meant the base reward had been paid.
+  if (ev.rewardClaimed === undefined) ev.rewardClaimed = ev.status === 'claimed';
 }
 
 /** Move from 'available' → 'active'. Blocked if the event has already ended. */
@@ -415,6 +466,7 @@ export function acceptEvent() {
 /** Fire for incremental challenge types. No-op once the event has ended. */
 export function recordEventProgress(type, amount = 1) {
   _checkEventEnd();
+  _checkLadderDay();
   const ev = state.event;
   if (!ev || ev.status !== 'active' || ev.ended) return;
   const set = getCurrentSet(ev);
@@ -432,6 +484,7 @@ export function recordEventProgress(type, amount = 1) {
 /** Re-evaluate snapshot-style challenges against live state. */
 export function checkEventSnapshots() {
   _checkEventEnd();
+  _checkLadderDay();
   const ev = state.event;
   if (!ev || ev.status === 'available' || ev.status === 'claimed' || ev.ended) return;
   const set = getCurrentSet(ev);
@@ -492,8 +545,9 @@ export function recordQuestClaimed() {
 /** Apply base event reward and mark claimed. Returns true on success. */
 export function claimEvent() {
   const ev = state.event;
-  if (!ev || ev.status !== 'complete') return false;
-  ev.status = 'claimed';
+  if (!ev || ev.status !== 'complete' || ev.rewardClaimed) return false;
+  ev.status        = 'claimed';
+  ev.rewardClaimed = true;
   if (ev.reward.be)     state.be     = Math.min(state.be + ev.reward.be, state.beMax ?? BE_MAX);
   if (ev.reward.pearls) state.pearls += ev.reward.pearls;
   _onChange?.();

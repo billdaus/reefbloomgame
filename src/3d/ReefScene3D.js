@@ -11,7 +11,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { eventDaysRemaining, liveEvent, nextEvent, eventById } from '../systems/EventSystem.js';
+import { eventDaysRemaining, liveEvent, nextEvent, eventById, ladderDay } from '../systems/EventSystem.js';
 import { CHALLENGE_POOL } from '../systems/QuestSystem.js';
 import { SPECIES_LORE } from '../systems/JournalSystem.js';
 import {
@@ -6496,15 +6496,30 @@ export async function initReefScene3D(canvas) {
   // Progress is per-slot and saved; exclusive unlocks persist forever.
   // Dev builds can pin the calendar (localStorage rb3d_today = 'YYYY-MM-DD') to test any event.
   const EV_TODAY = () => (import.meta.env?.DEV && localStorage.getItem('rb3d_today')) || new Date().toISOString().slice(0, 10);
+  // The quest ladder's day rolls over at 12:00 AM Eastern (see EventSystem's
+  // ladderDay); the same dev pin moves it, so a pinned calendar tests a reset.
+  const EV_LADDER_DAY = () => (import.meta.env?.DEV && localStorage.getItem('rb3d_today')) || ladderDay();
   function ev3Init() {
     // Events recur yearly; `live` is this year's occurrence with a per-year id,
     // so last year's finished run doesn't mark this year's as already done.
     const live = liveEvent(EV_TODAY());
     if (live && (!ev3 || ev3.id !== live.id)) {
-      ev3 = { id: live.id, setIdx: 0, tokens: 0, earned: 0, prog: {},
+      ev3 = { id: live.id, setIdx: 0, tokens: 0, earned: 0, prog: {}, ladderDay: EV_LADDER_DAY(),
         setsClaimed: [], tiersClaimed: [], rewardClaimed: false };
     }
     if (ev3 && ev3.earned == null) ev3.earned = ev3.tokens;   // saves from before Events 2.0
+    ev3LadderCheck();
+  }
+  // Every Eastern day the ladder starts over from the first set: set index,
+  // claimed sets and progress reset. Tokens (balance and earned), milestones,
+  // the event reward and bought exclusives are untouched.
+  function ev3LadderCheck() {
+    if (!ev3 || !ev3Live()) return;
+    const day = EV_LADDER_DAY();
+    if (!ev3.ladderDay) { ev3.ladderDay = day; return; }   // save from before daily ladders: keep today's climb
+    if (ev3.ladderDay === day) return;
+    ev3.setIdx = 0; ev3.setsClaimed = []; ev3.prog = {}; ev3.ladderDay = day;
+    ev3Snapshot();
   }
   // Bioluminescence Night adds a spark-popping line to every other quest set —
   // 3D only (Classic has no sparks), so it is layered on here, after the shared
@@ -6525,6 +6540,7 @@ export async function initReefScene3D(canvas) {
     return !!d && EV_TODAY() >= d.startDate && EV_TODAY() <= d.endDate;
   };
   function ev3Record(type, amount = 1) {
+    ev3LadderCheck();
     if (!ev3 || !ev3Live() || ev3.setsClaimed.includes(ev3.setIdx)) return;
     const set = ev3Def()?.questSets[ev3.setIdx];
     if (!set) return;
@@ -6535,6 +6551,7 @@ export async function initReefScene3D(canvas) {
   }
   function ev3Snapshot() {
     if (!ev3 || !ev3Live()) return;
+    if (ev3.ladderDay && ev3.ladderDay !== EV_LADDER_DAY()) { ev3LadderCheck(); return; }   // the check re-snapshots
     const set = ev3Def()?.questSets[ev3.setIdx];
     if (!set) return;
     set.challenges.forEach((c, i) => {
@@ -6788,7 +6805,7 @@ export async function initReefScene3D(canvas) {
   const EVENT_LINES = {
     greet: (def) => [`${def.icon} ${def.name}! ${def.description}`, `Welcome to ${def.name}. Quests earn tokens; tokens buy the specials.`],
     idle: (next, when) => next ? `Nothing on right now. ${next.icon} ${next.name} starts ${when}. I'm already excited. Quietly.` : 'No events on the calendar. Enjoy the quiet.',
-    quests: 'Finish a set, claim the tokens. The next set is harder. That\'s how ladders work.',
+    quests: 'Finish a set, claim the tokens. The next set is harder. That\'s how ladders work. At midnight Eastern it starts over — the tokens stay.',
     milestones: 'Every token you earn counts here, even the ones you\'ve spent.',
     shop: 'Event specials. Tokens only — and each one unlocks once you\'ve earned enough. No shortcuts, not even pearls.',
     claimed: (n) => [`+${n} tokens. Nicely done.`, `${n} tokens, banked. Onward.`],
@@ -6830,7 +6847,7 @@ export async function initReefScene3D(canvas) {
     evMileShelf.el.style.display = ''; evShopShelf.el.style.display = '';
     const days = Math.max(0, Math.round((new Date(def.endDate + 'T00:00:00') - new Date(EV_TODAY() + 'T00:00:00')) / 864e5));
     evQuestShelf.el.querySelector('span').textContent = 'Quests';
-    evQuestShelf.el.querySelector('small').textContent = `${days} day${days === 1 ? '' : 's'} left · set ${Math.min(ev3.setIdx + 1, def.questSets.length)} of ${def.questSets.length}`;
+    evQuestShelf.el.querySelector('small').textContent = `${days} day${days === 1 ? '' : 's'} left · set ${Math.min(ev3.setIdx + 1, def.questSets.length)} of ${def.questSets.length} · ladder resets 12:00 AM ET`;
     def.questSets.forEach((set, si) => {
       const claimed = ev3.setsClaimed.includes(si);
       const current = si === ev3.setIdx && !claimed;
