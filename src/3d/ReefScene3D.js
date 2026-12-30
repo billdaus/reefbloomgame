@@ -16,6 +16,7 @@ import { WATER, createBackdrop } from './gfx/backdrop.js';
 import { loadSceneryAssets } from './gfx/sceneryAssets.js';
 import { isRockHome, buildFishHome, setHomeRockSurface, HOME_SEAT, HOME_BED, HOME_SCALE } from './gfx/fishHomes.js';
 import { eventDaysRemaining, liveEvent, nextEvent, eventById } from '../systems/EventSystem.js';
+import { WHATS_NEW } from './whatsNew.js';
 import { CHALLENGE_POOL } from '../systems/QuestSystem.js';
 import { SPECIES_LORE } from '../systems/JournalSystem.js';
 import {
@@ -6605,8 +6606,8 @@ export async function initReefScene3D(canvas) {
     ev3DailyLadder();
   }
   // The milestone ladder resets every day (same UTC day as the daily quests):
-  // each new day, every rung the event's tokens-EARNED total has reached pays
-  // out again. Only the ladder's claimed rungs reset — the token balance and
+  // each new day, every rung the event's tokens-EARNED total has reached can be
+  // claimed again. Only the ladder's claimed-today marks reset — the token balance and
   // the earned total run the whole event. A save from before the daily ladder
   // has no day stamp; it is stamped without a reset, so updating mid-day does
   // not pay that day's rungs twice.
@@ -6626,7 +6627,6 @@ export async function initReefScene3D(canvas) {
     ev3.setIdx = 0;
     ev3.prog = {};
     ev3Snapshot();
-    ev3GrantTiers();
     return true;
   }
   // Bioluminescence Night adds a spark-popping line to every other quest set —
@@ -6672,26 +6672,33 @@ export async function initReefScene3D(canvas) {
     const set = ev3Def()?.questSets[ev3?.setIdx];
     return !!set && set.challenges.every((c, i) => (ev3.prog[i] ?? 0) >= c.target);
   };
-  function ev3GrantTiers() {
-    // Milestones pay out on tokens EARNED; species tiers (`shopOnly`) are
-    // Classic's direct unlocks — in 3D those live in the Event Shop instead.
-    const def = ev3Def();
-    if (!def?.pass) return;
-    def.pass.tiers.forEach((tier, i) => {
-      if (tier.shopOnly || tier.reward?.exclusive) return;
-      if (ev3.tiersClaimed.includes(i) || (ev3.earned ?? ev3.tokens) < tier.threshold) return;
-      ev3.tiersClaimed.push(i);
-      if (tier.reward.be) be = Math.min(be + tier.reward.be, beMax);
-      if (tier.reward.pearls) pearls += tier.reward.pearls;
-      droneQueue.push(`🎟 Today's milestone: ${tier.label} for ${tier.threshold} tokens earned.`);
-    });
+  // Milestones are reached on tokens EARNED and stay reached for the whole
+  // event. Each reached milestone can be claimed by hand once a day
+  // (`tiersClaimed` holds today's claims and empties at the day rollover) —
+  // nothing is paid automatically. Species tiers (`shopOnly`) are Classic's
+  // direct unlocks; in 3D those live in the Event Shop instead.
+  const ev3TierIsReward = (tier) => !!tier && !tier.shopOnly && !tier.reward?.exclusive;
+  const ev3TierReached = (tier) => (ev3.earned ?? ev3.tokens) >= tier.threshold;
+  function ev3ClaimTier(i) {
+    const tier = ev3Def()?.pass?.tiers[i];
+    if (!ev3 || !ev3Live() || !ev3TierIsReward(tier) || !ev3TierReached(tier) || ev3.tiersClaimed.includes(i)) return false;
+    ev3.tiersClaimed.push(i);
+    if (tier.reward.be) be = Math.min(be + tier.reward.be, beMax);
+    if (tier.reward.pearls) pearls += tier.reward.pearls;
+    flash(rateEl, `+${tier.label}`, '#ffd54f');
+    refreshHud(); save();
+    return true;
   }
   // Tokens come in two counts: `earned` over the whole event (unlocks shop
   // listings and milestones) and `tokens`, the spendable balance.
   function ev3Earn(n) {
+    const before = ev3.earned ?? 0;
     ev3.tokens += n;
-    ev3.earned = (ev3.earned ?? 0) + n;
-    ev3GrantTiers();
+    ev3.earned = before + n;
+    for (const tier of ev3Def()?.pass?.tiers ?? []) {
+      if (ev3TierIsReward(tier) && before < tier.threshold && ev3.earned >= tier.threshold)
+        droneQueue.push(`🎟 Milestone reached: ${tier.label}. Claim it at the Event counter — once a day.`);
+    }
   }
   function ev3ClaimSet() {
     if (!ev3 || !ev3SetComplete() || ev3.setsClaimed.includes(ev3.setIdx)) return;
@@ -6837,7 +6844,7 @@ export async function initReefScene3D(canvas) {
   }
 
   if (import.meta.env?.DEV && window.__rb3d) window.__rb3d.ev3 = {   // dev: tests
-    get: () => ev3, claim: ev3ClaimSet, roll: ev3DailyLadder,
+    get: () => ev3, claim: ev3ClaimSet, roll: ev3DailyLadder, claimTier: ev3ClaimTier, pearls: () => pearls,
     fill: () => { ev3Def().questSets[ev3.setIdx].challenges.forEach((c, i) => { ev3.prog[i] = c.target; }); },
   };
   function ev3ClaimReward() {
@@ -6925,7 +6932,7 @@ export async function initReefScene3D(canvas) {
     greet: (def) => [`${def.icon} ${def.name}! ${def.description}`, `Welcome to ${def.name}. Quests earn tokens; tokens buy the specials.`],
     idle: (next, when) => next ? `Nothing on right now. ${next.icon} ${next.name} starts ${when}. I'm already excited. Quietly.` : 'No events on the calendar. Enjoy the quiet.',
     quests: 'Finish a set, claim the tokens. The next set is harder. That\'s how ladders work.',
-    milestones: 'Every token you earn counts here, even the ones you\'ve spent. The ladder pays out again each day.',
+    milestones: 'Every token you earn counts here, even the ones you\'ve spent. A milestone you\'ve reached stays reached — claim it once a day.',
     shop: 'Event specials. Tokens only — and each one unlocks once you\'ve earned enough. No shortcuts, not even pearls.',
     claimed: (n) => [`+${n} tokens. Nicely done.`, `${n} tokens, banked. Onward.`],
     locked: (n) => `Not yet — that one opens at ${n} tokens earned.`,
@@ -6940,7 +6947,7 @@ export async function initReefScene3D(canvas) {
     balances: () => ev3 && ev3Live() ? [['🎟', ev3.tokens], ['earned', ev3.earned ?? ev3.tokens]] : [],
   });
   const evQuestShelf = eventCounter.shelf('Quests', '…', EVENT_LINES.quests);
-  const evMileShelf = eventCounter.shelf('Milestones', 'on tokens earned · resets daily', EVENT_LINES.milestones);
+  const evMileShelf = eventCounter.shelf('Milestones', 'on tokens earned · claim once a day', EVENT_LINES.milestones);
   const evShopShelf = eventCounter.shelf('Event Shop', 'tokens only · unlock by earning', EVENT_LINES.shop);
   let evSig = '';
   function fillEvent() {
@@ -6992,10 +6999,12 @@ export async function initReefScene3D(canvas) {
     }
     (def.pass?.tiers ?? []).forEach((tier, i) => {
       if (tier.shopOnly || tier.reward?.exclusive) return;
-      const got = ev3.tiersClaimed.includes(i);
+      const got = ev3.tiersClaimed.includes(i), reached = ev3TierReached(tier);
       const it = eventCounter.card(evMileShelf, { key: `tier${i}`, icon: got ? '✅' : '🎁', name: tier.label,
-        sub: got ? 'claimed today' : `at ${tier.threshold} 🎟 earned`, say: EVENT_LINES.milestones });
-      if (!got) it.card.classList.add('locked');
+        sub: got ? 'claimed today · again tomorrow' : reached ? `reached · ${tier.threshold} 🎟 earned` : `at ${tier.threshold} 🎟 earned`,
+        say: EVENT_LINES.milestones,
+        buttons: reached && !got ? [{ label: `Claim ${tier.label}`, onClick: () => { if (ev3ClaimTier(i)) { eventCounter.say(`${tier.label}. Come back tomorrow for it again.`); fillEvent(); } } }] : [] });
+      if (!reached) it.card.classList.add('locked');
     });
     ev3ShopItems(def).forEach((item) => {
       const { spec } = item;
@@ -9239,6 +9248,47 @@ export async function initReefScene3D(canvas) {
 
   await loadStage('Waking Bubbles', 93);
   steamSync();
+  // ── Welcome popup — shown on entering a reef: the event that is running
+  // (once a day) and the latest update's notes (once per note, see whatsNew.js).
+  // Never over the Reef Orientation; a brand-new keeper has enough to read.
+  function welcomeNews(force = false) {
+    const get = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+    const set = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* ignore */ } };
+    const def = ev3Live() ? ev3Def() : null;
+    const eventKey = def ? `${def.id}:${EV_TODAY()}` : '';
+    const showEvent = !!def && (force || get('rb3d_news_event') !== eventKey);
+    const showUpdate = force || get('rb3d_news_seen') !== WHATS_NEW.id;
+    if (!force && (!tutDone || (!showEvent && !showUpdate))) return false;
+    if (showEvent) set('rb3d_news_event', eventKey);
+    if (showUpdate) set('rb3d_news_seen', WHATS_NEW.id);
+    const modal = buildMenuModal('🪸 Welcome back to the reef');
+    modal.ov.dataset.news = '1';
+    const esc = (t) => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const box = 'border:1px solid #2f6f92;border-radius:12px;padding:12px 14px;margin-top:10px;background:rgba(255,255,255,0.04)';
+    let html = '';
+    if (showEvent) {
+      const days = Math.max(0, Math.round((new Date(def.endDate + 'T00:00:00') - new Date(EV_TODAY() + 'T00:00:00')) / 864e5));
+      html += `<div style="${box};border-color:#d9b45a">`
+        + `<div style="font-size:11px;letter-spacing:2px;text-transform:uppercase;color:#ffd98a">Event on now · ${days} day${days === 1 ? '' : 's'} left</div>`
+        + `<div style="font-size:17px;font-weight:700;margin:3px 0 4px">${esc(def.icon ?? '🎉')} ${esc(def.name)}</div>`
+        + `<div style="font-size:12.5px;line-height:1.5;color:#cfe6f4">${esc(def.description ?? '')} Quests start fresh every day.</div>`
+        + '<button class="shop-pack" data-news="event" style="margin-top:10px"><span>🎉 Open the event</span><span>›</span></button></div>';
+    }
+    if (showUpdate) {
+      html += `<div style="${box}">`
+        + '<div style="font-size:11px;letter-spacing:2px;text-transform:uppercase;color:#9fd8f4">Latest update</div>'
+        + `<div style="font-size:17px;font-weight:700;margin:3px 0 6px">${esc(WHATS_NEW.title)}</div>`
+        + WHATS_NEW.points.map(([icon, text]) => `<div style="display:flex;gap:8px;font-size:12.5px;line-height:1.5;color:#cfe6f4;margin-top:4px"><span>${esc(icon)}</span><span>${esc(text)}</span></div>`).join('')
+        + '</div>';
+    }
+    modal.body.innerHTML = html;
+    modal.ov.querySelector('.shop-close').textContent = 'Dive in';
+    modal.body.querySelector('[data-news="event"]')?.addEventListener('click', () => { modal.ov.style.display = 'none'; openEvent(); });
+    modal.show();
+    return true;
+  }
+  setTimeout(() => welcomeNews(), 1600);
+  if (import.meta.env?.DEV && window.__rb3d) window.__rb3d.welcomeNews = welcomeNews;
   // ── Render loop ──────────────────────────────────────────────────────────────
   const clock = new THREE.Clock();
   const SUN_DAY = new THREE.Color(0xeaf6ff), SUN_NIGHT = new THREE.Color(0x8fb3e8);
