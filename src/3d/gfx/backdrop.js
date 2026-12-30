@@ -191,7 +191,7 @@ function createMeadow({ floorAt, rnd, time, keepOut, count = 9600 }) {
   // open sand, stopping at the buildable grid and its expansion aprons.
   const fields = [];
   for (let i = 0; i < 70; i++) fields.push({ x: -50 + rnd() * 39, z: -40 + rnd() * 80, r: 3 + rnd() * 4 });
-  const RIM = 3600;
+  const RIM = Math.round(count * 0.375);
   return scatter(mesh, count, (i) => {
     const pt = i < RIM ? patches[Math.floor(rnd() * patches.length)] : fields[Math.floor(rnd() * fields.length)];
     const a = rnd() * 6.28, d = Math.pow(rnd(), 0.7) * pt.r;
@@ -301,20 +301,22 @@ function createRocks({ floorAt, rnd, assets, stones = [] }) {
 //   assets   from loadSceneryAssets(); without them the rockwork is left out
 //   day   1 at noon … 0 at night        clear  1 when the camera is out of the water
 //   plots    [{ key, x0, x1, z0, z1 }] unbought expansion plots to grass over; clearPlot(key) removes one
-export function createBackdrop({ floorAt, surfaceY, sunPosition, assets = null, stones = [], buildArea = () => false, plots = [] }) {
+export function createBackdrop({ floorAt, surfaceY, sunPosition, assets = null, stones = [], buildArea = () => false, plots = [], lite = false }) {
+  // `lite` (phones and tablets): about half the blades and shafts. Their screens
+  // have three to five times a laptop's pixels, and shafts cost per pixel.
   let seed = 20261230;
   const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
   const time = { value: 0 };
   const group = new THREE.Group();
-  const shafts = createShafts({ surfaceY, sunDir: sunPosition.clone().normalize(), rnd });
-  const kelp = createKelp({ floorAt, rnd, time });
+  const shafts = createShafts({ surfaceY, sunDir: sunPosition.clone().normalize(), rnd, count: lite ? 20 : 44 });
+  const kelp = createKelp({ floorAt, rnd, time, count: lite ? 300 : 560 });
   const rocks = assets ? createRocks({ floorAt, rnd, assets, stones }) : null;
-  const meadow = createMeadow({ floorAt, rnd, time, keepOut: (x, z) => buildArea(x, z, 0.6) || !!rocks?.keepOut(x, z) });
+  const meadow = createMeadow({ floorAt, rnd, time, keepOut: (x, z) => buildArea(x, z, 0.6) || !!rocks?.keepOut(x, z), count: lite ? 4800 : 9600 });
   if (rocks) group.add(rocks.group);
   group.add(meadow, kelp, shafts.mesh);
   const plotGrass = new Map();
   for (const plot of plots) {
-    const g = createPlotGrass({ floorAt, rnd, material: meadow.material, geometry: meadow.geometry, plot });
+    const g = createPlotGrass({ floorAt, rnd, material: meadow.material, geometry: meadow.geometry, plot, count: lite ? 220 : 420 });
     plotGrass.set(plot.key, g); group.add(g);
   }
   function clearPlot(key) {

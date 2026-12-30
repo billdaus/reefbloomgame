@@ -2893,7 +2893,28 @@ export async function initReefScene3D(canvas) {
     canvas = fresh;
     renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'default' });
   }
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  // Phones and tablets (iPadOS reports itself as a Mac, hence the touch test)
+  // have dense screens on modest GPUs: an iPad 9 at 2x is 3.5 million pixels.
+  // They start at 1.5x, hold a tighter frame-time target, and get lighter scenery.
+  const TOUCH_GPU = /iPhone|iPad|iPod|Android/.test(navigator.userAgent)
+    || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)
+    || new URLSearchParams(location.search).get('gfx') === 'touch';
+  // Settings → Graphics, read at start-up: 'smooth' is the lightest (1x, light
+  // scenery) on any device, 'sharp' is full detail on any device, 'auto' picks.
+  const gfxPref = (() => { try { return localStorage.getItem('rb3d_gfx') || 'auto'; } catch (e) { return 'auto'; } })();
+  // Older laptops with integrated Intel graphics (a 2012 MacBook's HD 4000) run
+  // the full scenery, but flat out — fans on. Auto treats them like tablets.
+  const WEAK_GPU = (() => {
+    try {
+      const gl = renderer.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info');
+      const gpu = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)).toLowerCase();
+      return /intel/.test(gpu) && !/arc/.test(gpu) || /swiftshader|llvmpipe|software/.test(gpu);
+    } catch (e) { return false; }
+  })() || (navigator.hardwareConcurrency ?? 8) <= 4
+    || new URLSearchParams(location.search).get('gfx') === 'weak';
+  const GFX_LITE = gfxPref === 'smooth' || (gfxPref === 'auto' && (TOUCH_GPU || WEAK_GPU));
+  const PR_START = gfxPref === 'smooth' ? 1 : GFX_LITE ? 1.5 : 2;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, PR_START));
   // Context loss (GPU memory pressure, backgrounding, a driver reset) must never
   // become a death loop. three.js restores its own GL state when the browser
   // hands the context back; what it can't do is stop the pressure that caused
@@ -3086,7 +3107,7 @@ export async function initReefScene3D(canvas) {
   // 1.4 scenery: sun shafts, kelp stands, seagrass meadows and the scanned
   // outcrop along the far rim — six draw calls in all.
   const backdrop = createBackdrop({ floorAt: terrainHeight, surfaceY: SURFACE_Y, sunPosition: sun.position,
-    assets: sceneryAssets, stones: scatterStones, buildArea: inBuildArea,
+    assets: sceneryAssets, stones: scatterStones, buildArea: inBuildArea, lite: GFX_LITE,
     // the seagrass basin's expansion plots stay under grass until they are bought
     plots: [[0, -5, 'nw'], [5, -5, 'ne'], [0, 10, 'sw'], [5, 10, 'se'], [0, -10, 'nw2'], [5, -10, 'ne2'], [0, 15, 'sw2'], [5, 15, 'se2']]
       .map(([c0, r0, key]) => {
@@ -7890,6 +7911,7 @@ export async function initReefScene3D(canvas) {
       const motion = prefGet('rb3d_motion', '') === 'reduce';
       const big = prefGet('rb3d_text', '') === 'big';
       const lights = prefGet('rb3d_lights', 'auto');
+      const gfx = prefGet('rb3d_gfx', 'auto');
       const musicNow = localStorage.getItem('rb3d_music') !== 'off';
       const tog = (on) => `<span class="st-tog${on ? ' on' : ''}"><i></i></span>`;
       settings.body.innerHTML = '<div class="m-sec">Sound</div>'
@@ -7897,6 +7919,12 @@ export async function initReefScene3D(canvas) {
         + '<div class="m-sec">Display</div>'
         + `<button class="m-row st-row" data-st="motion"><span>🌀 Reduce motion<small>Fewer animations in menus and panels</small></span>${tog(motion)}</button>`
         + `<button class="m-row st-row" data-st="text"><span>🔠 Larger text<small>Bigger type in menus, the palette and the HUD</small></span>${tog(big)}</button>`
+        + '<div class="m-sec">Graphics</div>'
+        + '<div class="m-row" style="flex-direction:column;align-items:stretch;gap:8px">'
+        + '<span>🖥 Smooth runs fastest: a softer picture, thinner seagrass and fewer light rays. Sharp shows everything. Auto picks for this device.</span>'
+        + `<div class="m-tabs">${[['smooth', 'Smooth'], ['auto', 'Auto'], ['sharp', 'Sharp']].map(([v, t]) =>
+            `<button class="m-tab${gfx === v ? ' active' : ''}" data-gfx="${v}">${t}</button>`).join('')}</div>`
+        + `<small style="color:#9fc4dc">${gfxPref === gfx ? 'Current setting.' : 'Takes effect next time the reef loads.'}</small></div>`
         + '<div class="m-sec">Night lighting</div>'
         + '<div class="m-row" style="flex-direction:column;align-items:stretch;gap:8px">'
         + '<span>✨ Glowing species cast real light. More lights look best; fewer run smoother on older devices.</span>'
@@ -7915,6 +7943,7 @@ export async function initReefScene3D(canvas) {
         else if (k === 'text') prefSet('rb3d_text', big ? '' : 'big');
         applyPrefs(); fillSettings();
       });
+      settings.body.querySelectorAll('[data-gfx]').forEach(b => b.onclick = () => { prefSet('rb3d_gfx', b.dataset.gfx); fillSettings(); });
       settings.body.querySelectorAll('[data-lights]').forEach(b => b.onclick = () => { prefSet('rb3d_lights', b.dataset.lights); fillSettings(); });
     }
     const settingsBtn = document.createElement('button');
@@ -9223,12 +9252,17 @@ export async function initReefScene3D(canvas) {
   // up only after a long comfortable stretch, so it can't oscillate.
   const PR_MAX = Math.min(window.devicePixelRatio, 2), PR_STEPS = [1, 1.25, 1.5, 2].filter(v => v <= PR_MAX + 0.01);
   if (!PR_STEPS.includes(PR_MAX)) PR_STEPS.push(PR_MAX);
+  // Touch devices start at 1.5x and step down sooner (under ~45 fps, not ~37);
+  // they still climb to 2x if the reef runs comfortably fast for a while.
+  const PR_SLOW = GFX_LITE ? 22 : 27;
   let prIdx = PR_STEPS.length - 1, frameAvg = 16, slowFor = 0, fastFor = 0;
+  while (prIdx > 0 && PR_STEPS[prIdx] > PR_START) prIdx--;
+  if (gfxPref === 'smooth') prCeiling = Math.min(prCeiling, 1);   // Smooth never climbs back up
   function adaptResolution(dt) {
     if (dt <= 0 || dt > 0.25) return;                   // ignore tab-switch hitches
     while (prIdx > 0 && PR_STEPS[prIdx] > prCeiling) prIdx--;   // a lost context lowers the ceiling for good
     frameAvg += (dt * 1000 - frameAvg) * 0.05;
-    slowFor = frameAvg > 27 ? slowFor + dt : 0;          // under ~37 fps
+    slowFor = frameAvg > PR_SLOW ? slowFor + dt : 0;
     fastFor = frameAvg < 15 ? fastFor + dt : 0;          // comfortably above 60
     let next = prIdx;
     if (slowFor > 3 && prIdx > 0) next = prIdx - 1;
