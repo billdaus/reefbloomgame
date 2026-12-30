@@ -1,0 +1,50 @@
+{
+  "name": "defenestration-launcher",
+  "productName": "Defenestration Launcher",
+  "version": "1.0.0",
+  "description": "Defenestration Technologies Launcher \u2014 installs, updates and starts Defenestration Technologies games on Mac, Windows and Linux.",
+  "private": true,
+  "main": "main.cjs",
+  "author": "Defenestration Technologies LLC",
+  "license": "UNLICENSED",
+  "homepage": "https://reefbloomgame.com",
+  "scripts": {
+    "start": "electron .",
+    "dist:mac": "electron-builder --mac --x64",
+    "dist:linux": "electron-builder --linux --x64",
+    "dist:win": "electron-builder --win --x64"
+  },
+  "devDependencies": {
+    "electron": "32.3.3",
+    "electron-builder": "26.0.12"
+  },
+  "build": {
+    "appId": "com.defenestrationtech.launcher",
+    "productName": "Defenestration Launcher",
+    "copyright": "\u00a9 2026 Defenestration Technologies LLC",
+    "directories": { "output": "dist", "buildResources": "res" },
+    "files": ["main.cjs", "preload.cjs", "games.cjs", "ui/**/*"],
+    "mac": {
+      "category": "public.app-category.games",
+      "target": [{ "target": "dmg", "arch": ["x64"] }],
+      "minimumSystemVersion": "10.15.0",
+      "icon": "res/icon.icns",
+      "identity": null,
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false
+    },
+    "dmg": { "title": "Defenestration Launcher", "artifactName": "Defenestration-Launcher-${version}-macOS-10.15.dmg" },
+    "linux": {
+      "category": "Game",
+      "icon": "res/icon.png",
+      "target": [{ "target": "AppImage", "arch": ["x64"] }],
+      "artifactName": "Defenestration-Launcher-${version}-linux-${arch}.${ext}"
+    },
+    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "icon": "res/icon.png" },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "Defenestration-Launcher-${version}-windows-setup.${ext}"
+    }
+  }
+}

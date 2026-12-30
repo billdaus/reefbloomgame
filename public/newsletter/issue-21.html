@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Issue 21 — Clear Water. Reef Bloom 1.4.0: a new look for the whole reef, fish that sleep inside their caves and anemones, events that start fresh every day, a Graphics setting, desktop downloads for Mac, Windows and Linux — and the Dispatch is weekly again." />
+  <title>Clear Water — Reef Bloom Newsletter</title>
+  <link rel="stylesheet" href="/newsletter/style.css" />
+  <style>
+    /* Issue 21 — the new water: clear teal over golden sand. */
+    :root {
+      --nl-bg-1: #2f8aa6;
+      --nl-bg-2: #1f6f8c;
+      --nl-bg-3: #134f6b;
+      --nl-bg-4: #0a3046;
+      --theme-glow:   rgba(242, 194, 58, 0.14);
+      --theme-accent: #f2c23a;
+      --theme-rule:   rgba(242, 194, 58, 0.42);
+    }
+    body::after {
+      content: '';
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background-image:
+        linear-gradient(105deg, transparent 18%, rgba(255,255,255,0.05) 22%, transparent 27%),
+        linear-gradient(100deg, transparent 48%, rgba(255,255,255,0.04) 53%, transparent 59%),
+        linear-gradient(108deg, transparent 72%, rgba(255,255,255,0.05) 76%, transparent 81%);
+      z-index: 0;
+    }
+    .cadence {
+      border: 1px solid var(--theme-rule); border-radius: 12px; padding: 18px 22px; margin: 26px 0;
+      background: var(--theme-glow);
+    }
+    .cadence h2 { margin-top: 0; }
+    .fact-table { width: 100%; border-collapse: collapse; margin: 14px 0 18px; font-size: 0.95em; }
+    .fact-table td { padding: 7px 10px; border-bottom: 1px solid var(--theme-rule); vertical-align: top; }
+    .fact-table td:first-child { color: var(--theme-accent); white-space: nowrap; }
+    @media (max-width: 640px) {
+      .fact-table, .fact-table tbody, .fact-table tr, .fact-table td { display: block; width: 100%; }
+      .fact-table td { padding: 6px 0; border-bottom: none; }
+      .fact-table td:first-child { padding-top: 14px; white-space: normal; font-weight: 700; }
+      .fact-table tr { border-bottom: 1px solid var(--theme-rule); }
+    }
+    .play-row { display: flex; flex-wrap: wrap; gap: 10px; margin: 10px 0 6px; }
+    .article-content a.store-cta {
+      display: inline-block; padding: 12px 22px; border-radius: 999px;
+      background: #fff; color: #0a3050; font-weight: 700; letter-spacing: 0.4px; text-decoration: none;
+    }
+    .article-content a.store-cta:hover { background: #ffe9b8; color: #0a3050; }
+    .article-content a.store-cta.secondary { background: transparent; color: #fff; border: 1px solid rgba(255,255,255,0.45); }
+  </style>
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-2397359547710356" crossorigin="anonymous"></script>
+</head>
+<body>
+
+  <header>
+    <a class="site-name" href="/">Reef Bloom</a>
+    <a href="/">Play</a>
+    <a href="/guide.html">Guide</a>
+    <a href="/species.html">Species</a>
+    <a href="/reef-education.html">Reef Education</a>
+    <a href="/newsletter/" class="active">Newsletter</a>
+    <a href="/contact.html">Contact</a>
+  </header>
+
+  <div class="content">
+    <article class="article-content">
+      <a class="back-link" href="/newsletter/issue-20.html">← Issue 20: The Lost Journals, and a Slower Tide</a>
+
+      <div class="byline">
+        <span>Issue 21</span>
+        <span>December 30, 2026</span>
+        <span>Release Notes</span>
+      </div>
+
+      <h1 class="issue-title">Clear Water</h1>
+      <p class="issue-deck">Reef Bloom 1.4.0 gives the whole reef a new look: teal water, sun rays, golden sand, seagrass meadows and newly sculpted corals. Fish sleep inside their homes, events start fresh every day, and there are downloads for Mac, Windows and Linux. Also: the Dispatch is weekly again.</p>
+
+      <p class="lede">This is Reef Bloom 1.4.0. You can play all of it on the website today, where it is still wearing its preview number, 1.3.5. The App Store build went to Apple for review this afternoon; once it is approved the number becomes 1.4.0 everywhere, and iPhone and iPad players get it. Everything below is in both unless it says otherwise.</p>
+
+      <h2>The water changed</h2>
+      <p>The reef used to sit in a deep, even blue. It now sits in clear tropical water: teal near the surface, darker with depth, with shafts of sunlight that sway slowly when you drop the camera low and fade away when you pull back to plan. The sand has gone from pale to a warm golden yellow, here and in the Seagrass Basin, and it has ripples in it now.</p>
+      <p>Behind the reef there is scenery where there was open sand: a rock outcrop with an arch, built from scans of real stone, with fifteen coral colonies growing on its ledges, stands of kelp along the far rim, and boulders scattered through the coral zone. The Seagrass Basin finally earns its name. Its open floor is carpeted in meadow, and the expansion plots you have not bought yet stay under grass until you do.</p>
+
+      <h2>Corals, resculpted</h2>
+      <p>Every coral you plant has a new model. They are still stylised, still readable from across the grid, but the shapes are the shapes the animals actually grow in: branching, plating, boulder, cup. If you have a reef you have been tending for months, open it. It is the same reef, and it looks like someone cleaned the glass.</p>
+
+      <h2>Home for the night</h2>
+      <p>The Hidey-Hole, the Reef Grotto and the Anemone Haven have been rebuilt out of the same scanned rock as the outcrop, and made a little smaller so they sit among the corals instead of over them. More to the point, fish use them properly. At dusk a clownfish swims to the anemone and settles down into it. Moray eels, being morays, keep the opposite hours and back into the grotto when the sun comes up.</p>
+
+      <h2>Events that start fresh every day</h2>
+      <p>Event quests used to be a single ladder you climbed once: finish a set, the next one opens, and when the last was done you were done. Now the sets start over each morning, and so does the milestone ladder. Your ticket balance and your total earned still run the whole event; only the day's checklist resets. Bioluminescence Night is on until the end of January, which is a good many mornings.</p>
+
+      <h2>For older machines</h2>
+      <p>The new look asks more of a device than the old one, and the first people to tell us were on a 2012 laptop and a ninth-generation iPad. So this release looks at what it is running on. Tablets, phones and older laptops start at a lower resolution with thinner seagrass and fewer light rays, and the game eases off further by itself if frames start to drop.</p>
+      <p>You can also choose. Settings, the ⚙ button, has a Graphics row with three choices: Smooth, Auto and Sharp. It takes effect the next time the reef loads.</p>
+
+      <h2>Downloads for Mac, Windows and Linux</h2>
+      <p>There is a <a href="/downloads.html">Downloads page</a> now, with the Desktop Edition for Intel Macs back to macOS Catalina, for Windows, and for Linux. It is the 3D reef in its own window, free. Two honest notes: the builds are not signed with Apple or Microsoft, so your computer will ask before running them the first time, and the page explains what to click. And pearl packs cannot be bought in the Desktop Edition. Sign in and your reefs follow you between it, the website and the app.</p>
+
+      <h2>Since issue 20</h2>
+      <table class="fact-table">
+        <tr><td>🚫 No ads</td><td>Reef Bloom shows no advertisements, in the app or anywhere else. It never shipped any, and it is staying that way.</td></tr>
+        <tr><td>🌱 First Bloom</td><td>A one-time starter pack in the Pearl Market, and a larger 150-pearl pack.</td></tr>
+        <tr><td>🎁 Open all</td><td>One button opens every pack you are holding.</td></tr>
+        <tr><td>📊 One strip</td><td>The numbers at the top of the reef are a single slim strip instead of a stack of panels.</td></tr>
+        <tr><td>🛠 Start-up fix</td><td>1.3.2 fixed a reef that could fail to load if it levelled up while opening.</td></tr>
+      </table>
+
+      <div class="cadence">
+        <h2>The Dispatch is weekly again</h2>
+        <p>Issue 20 said this newsletter was going monthly, and then November's issue never arrived, which tells you how that went. So we are going back to what worked: a Dispatch every week. Some weeks it will be a release like this one. Other weeks it will be shorter, a species, a design note, something from the reef. Issue 22 is next week.</p>
+      </div>
+
+      <div class="play-row">
+        <a class="store-cta" href="/reef/">Play it now</a>
+        <a class="store-cta secondary" href="/downloads.html">Downloads</a>
+        <a class="store-cta secondary" href="https://apps.apple.com/app/id6809200807">On the App Store</a>
+      </div>
+
+      <p class="signoff">— The Reef Bloom team</p>
+
+      <a class="back-link" href="/newsletter/" style="margin-top:32px;">← Back to dispatch</a>
+    </article>
+  </div>
+
+  <footer>
+    &copy; 2026 ReefBloomGame.com &nbsp;&middot;&nbsp;
+    <a href="/about.html">About</a> &nbsp;&middot;&nbsp;
+    <a href="/reef-education.html">Reef Education</a> &nbsp;&middot;&nbsp;
+    <a href="/newsletter/">Newsletter</a> &nbsp;&middot;&nbsp;
+    <a href="/contact.html">Contact</a> &nbsp;&middot;&nbsp;
+    <a href="/privacy.html">Privacy Policy</a> &nbsp;&middot;&nbsp;
+    <a href="/terms.html">Terms of Service</a>
+  </footer>
+
+  <div class="reef-silhouette"></div>
+
+  <div id="cookie-banner" style="
+    display:none; position:fixed; bottom:0; left:0; right:0; z-index:9999;
+    background:rgba(4,18,50,0.95); backdrop-filter:blur(10px);
+    border-top:1px solid rgba(100,200,255,0.2);
+    padding:14px 24px; font-family:system-ui,-apple-system,sans-serif;
+    align-items:center; justify-content:center; gap:16px; flex-wrap:wrap;
+  ">
+    <p style="margin:0;font-size:13px;color:rgba(255,255,255,0.7);line-height:1.5;flex:1;min-width:240px;">
+      This site uses cookies from Google to serve ads and analyze traffic.
+      <a href="/privacy.html" style="color:rgba(140,210,255,0.9);">Learn more</a>
+    </p>
+    <div style="display:flex;gap:8px;flex-shrink:0;">
+      <button onclick="acceptCookies()" style="
+        padding:8px 24px;background:#fff;color:#0a3050;border:none;border-radius:20px;
+        font-size:12px;font-weight:700;letter-spacing:0.5px;cursor:pointer;font-family:inherit;
+      ">Accept</button>
+      <button onclick="declineCookies()" style="
+        padding:8px 24px;background:transparent;color:rgba(255,255,255,0.5);
+        border:1px solid rgba(255,255,255,0.2);border-radius:20px;
+        font-size:12px;font-weight:600;letter-spacing:0.5px;cursor:pointer;font-family:inherit;
+      ">Decline</button>
+    </div>
+  </div>
+  <script>
+    (function() {
+      var consent = localStorage.getItem('cookie_consent');
+      if (!consent) document.getElementById('cookie-banner').style.display = 'flex';
+    })();
+    function acceptCookies() { localStorage.setItem('cookie_consent','accepted'); document.getElementById('cookie-banner').style.display='none'; }
+    function declineCookies() { localStorage.setItem('cookie_consent','declined'); document.getElementById('cookie-banner').style.display='none'; }
+  </script>
+</body>
+</html>

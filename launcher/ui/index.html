@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'" />
+  <title>Defenestration Launcher</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <aside>
+    <div class="brand">
+      <img src="studio.png" alt="" />
+      <div><b>Defenestration</b><span>Technologies</span></div>
+    </div>
+    <div class="label">Games</div>
+    <nav id="games"></nav>
+    <div class="foot">
+      <button id="refresh" class="ghost">Check for updates</button>
+      <small id="launcher-version"></small>
+    </div>
+  </aside>
+  <main>
+    <div id="banner" class="banner" hidden></div>
+    <section id="detail"></section>
+  </main>
+  <script src="ui.js"></script>
+</body>
+</html>
