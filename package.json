@@ -1,6 +1,6 @@
 {
   "name": "reef-bloom",
-  "version": "1.3.2",
+  "version": "1.3.3",
   "description": "Reef Bloom — ecosystem stewardship prototype",
   "type": "module",
   "scripts": {
@@ -18,6 +18,11 @@
     "postinstall": "patch-package",
     "desktop:mac": "npm run build:app && rm -rf desktop/app && cp -R dist-app desktop/app && cd desktop && npm install --no-audit --no-fund && CSC_IDENTITY_AUTO_DISCOVERY=false npm run dist:mac",
     "desktop:linux": "npm run build:app && rm -rf desktop/app && cp -R dist-app desktop/app && cd desktop && npm install --no-audit --no-fund && npm run dist:linux",
+    "android:sync": "npm run build:app && cap sync android",
+    "android:apk": "npm run android:sync && cd android && ./gradlew assembleDebug",
+    "steam:mac": "npm run build:app && rm -rf desktop/app && cp -R dist-app desktop/app && cd desktop && npm install --no-audit --no-fund && CSC_IDENTITY_AUTO_DISCOVERY=false npm run steam:mac",
+    "steam:linux": "npm run build:app && rm -rf desktop/app && cp -R dist-app desktop/app && cd desktop && npm install --no-audit --no-fund && npm run steam:linux",
+    "steam:win": "npm run build:app && rm -rf desktop/app && cp -R dist-app desktop/app && cd desktop && npm install --no-audit --no-fund && npm run steam:win",
     "desktop:win": "npm run build:app && rm -rf desktop/app && cp -R dist-app desktop/app && cd desktop && npm install --no-audit --no-fund && npm run dist:win",
     "mac:upload": "sh scripts/mac-upload.sh"
   },
@@ -25,6 +30,7 @@
     "@aws-sdk/client-cognito-identity": "^3.1067.0",
     "@aws-sdk/client-dynamodb": "^3.1067.0",
     "@aws-sdk/credential-provider-cognito-identity": "^3.972.45",
+    "@capacitor/android": "^8.7.2",
     "@capacitor/core": "^8.4.0",
     "@capacitor/ios": "^8.4.0",
     "@capgo/native-purchases": "^8.7.0",
@@ -33,6 +39,7 @@
   },
   "devDependencies": {
     "@capacitor/cli": "^8.4.0",
+    "meshoptimizer": "^1.3.0",
     "patch-package": "^8.0.1",
     "sharp": "^0.35.1",
     "vite": "^5.0.0"

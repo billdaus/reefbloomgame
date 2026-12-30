@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+  <meta name="robots" content="noindex" />
+  <title>Reef Bloom — 1.4 reference reef</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #041c2a; overscroll-behavior: none;
+      -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+    canvas { display: block; width: 100vw; height: 100vh; touch-action: none; }
+    #loading { position: fixed; inset: 0; display: grid; place-items: center; color: #bfe6f5; background: #041c2a;
+      font: 600 14px/1.5 ui-rounded, system-ui, sans-serif; letter-spacing: 0.08em; transition: opacity 0.6s; }
+    #loading.done { opacity: 0; pointer-events: none; }
+    #boot-error { position: fixed; left: 8px; right: 8px; bottom: 8px; z-index: 9; background: rgba(130, 25, 25, 0.93);
+      color: #ffe9e0; padding: 9px 12px; border-radius: 8px; font: 12px/1.5 ui-monospace, monospace; white-space: pre-wrap; display: none; }
+  </style>
+</head>
+<body>
+  <canvas id="ref3d"></canvas>
+  <div id="loading">BUILDING THE REFERENCE REEF…</div>
+  <div id="boot-error"></div>
+  <script type="module">
+    import { initReference } from './src/3d/gfx/reference.js';
+    const fail = (e) => { const el = document.getElementById('boot-error'); el.style.display = 'block'; el.textContent = '⚠ ' + (e?.stack ?? e?.message ?? e); };
+    window.addEventListener('error', (e) => fail(e.error ?? e.message));
+    window.addEventListener('unhandledrejection', (e) => fail(e.reason));
+    initReference(document.getElementById('ref3d')).then(() => { const l = document.getElementById('loading'); l.classList.add('done'); setTimeout(() => l.remove(), 700); }, fail);
+  </script>
+</body>
+</html>

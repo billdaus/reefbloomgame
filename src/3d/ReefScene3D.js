@@ -11,6 +11,10 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { stylizedKindFor, stylizedCoralMesh } from './gfx/stylizedCorals.js';
+import { WATER, createBackdrop } from './gfx/backdrop.js';
+import { loadSceneryAssets } from './gfx/sceneryAssets.js';
+import { isRockHome, buildFishHome, setHomeRockSurface, HOME_SEAT, HOME_BED, HOME_SCALE } from './gfx/fishHomes.js';
 import { eventDaysRemaining, liveEvent, nextEvent, eventById } from '../systems/EventSystem.js';
 import { CHALLENGE_POOL } from '../systems/QuestSystem.js';
 import { SPECIES_LORE } from '../systems/JournalSystem.js';
@@ -1223,6 +1227,10 @@ const BODY = {
 };
 
 let coralCounter = 1;
+// RB-1402: hard corals take their shape from stylized scans of real specimens
+// (src/3d/gfx/stylizedCorals.js). `?corals=classic` keeps the code-built bodies,
+// for comparing the two.
+const STYLIZED_CORALS = !(typeof location !== 'undefined' && new URLSearchParams(location.search).get('corals') === 'classic');
 // Build (or REBUILD) a coral's meshes into `g`. Deterministic per seed, so an
 // upgrade regrows the same individual with more branches/bulk — the extra
 // level shows as new growth, not an inflated copy of the old mesh.
@@ -1316,15 +1324,22 @@ function buildCoralInto(g, spec, seedBase, lvl = 1) {
   const tipMat = new THREE.MeshStandardMaterial({
     color: color.clone().lerp(new THREE.Color(0xfff6e8), 0.45), roughness: 0.6,
     emissive: color, emissiveIntensity: glow + 0.06 });
-  const base = new THREE.Mesh(new THREE.IcosahedronGeometry(0.5, 0), coralRock);
-  base.scale.set(1, 0.35, 1); base.position.y = 0.08;
-  base.rotation.y = rnd() * Math.PI; g.add(base);
+  // 1.4: fish homes are weathered scanned rock with corals on it (gfx/fishHomes.js).
+  const rockHome = STYLIZED_CORALS && isRockHome(spec);
+  if (!rockHome) {
+    const base = new THREE.Mesh(new THREE.IcosahedronGeometry(0.5, 0), coralRock);
+    base.scale.set(1, 0.35, 1); base.position.y = 0.08;
+    base.rotation.y = rnd() * Math.PI; g.add(base);
+  }
   // Per-individual proportions: the body grows inside its own jittered frame,
   // so two corals of one species differ in girth and height, not just pattern.
   const inner = new THREE.Group();
   inner.scale.set(0.82 + rnd() * 0.36, 0.78 + rnd() * 0.5, 0.82 + rnd() * 0.36);
   g.add(inner);
-  (BODY[shapeOf(spec)] || BODY.brain)(inner, { mat, tipMat, lvl }, rnd, spec);
+  const scanKind = STYLIZED_CORALS ? stylizedKindFor(spec) : null;
+  const seat = rockHome ? HOME_SEAT[spec.id] : 0;
+  if (seat != null && !scanKind) (BODY[shapeOf(spec)] || BODY.brain)(inner, { mat, tipMat, lvl }, rnd, spec);
+  if (seat) { inner.position.y = seat; inner.scale.multiplyScalar(HOME_SCALE); }
   if (spec.id === 'rainbowCoral') {
     // Actually rainbow: each arm gets its own hue around the wheel, tips a
     // paler tint of the same — the species skin stays for the relief only.
@@ -1340,10 +1355,20 @@ function buildCoralInto(g, spec, seedBase, lvl = 1) {
     });
   }
   mergeByMaterial(g);
+  if (rockHome) g.add(buildFishHome(spec, rnd));         // after the merge: it carries vertex colours
+  if (rockHome && seat == null) { mat.dispose(); tipMat.dispose(); }
+  let scanMesh = null;
+  if (scanKind) {
+    // Added after the merge: the merge keeps only position/normal/uv, and this
+    // mesh carries its shading in vertex colours. One mesh, one draw call.
+    scanMesh = stylizedCoralMesh(scanKind, spec.color, { rnd, lvl, emissive: glow });
+    g.add(scanMesh);
+    mat.dispose(); tipMat.dispose();                       // the code-built body's materials were never used
+  }
   g.traverse(o => { if (o.isMesh) o.castShadow = true; });
   g.rotation.y = rnd() * Math.PI * 2;
   g.userData.seed = rnd() * 6.28;
-  g.userData.glowMats = biolum ? [mat, tipMat] : null;
+  g.userData.glowMats = biolum ? (scanMesh ? [scanMesh.material] : [mat, tipMat]) : null;
 }
 function makeCoral(spec, lvl = 1) {
   const g = new THREE.Group();
@@ -2899,8 +2924,9 @@ export async function initReefScene3D(canvas) {
   const enableShadows = (root) => root.traverse(o => { if (o.isMesh) o.castShadow = true; });
 
   const scene = new THREE.Scene();
-  scene.background = gradientTexture([[0.0, '#2b86a8'], [0.45, '#155579'], [1.0, '#062232']]);
-  scene.fog = new THREE.FogExp2(0x11486a, 0.011);
+  // 1.4: the reference reef's water — bright teal, lighter toward the surface.
+  scene.background = gradientTexture(WATER.sky);
+  scene.fog = new THREE.FogExp2(WATER.fogDay, WATER.fogDensity);
 
   const camera = new THREE.PerspectiveCamera(
     50, window.innerWidth / window.innerHeight, 0.1, 400);
@@ -2910,7 +2936,7 @@ export async function initReefScene3D(canvas) {
   controls.target.set(0, 1.5, 0);
   controls.enableDamping = true; controls.dampingFactor = 0.06;
   controls.maxPolarAngle = Math.PI * 0.49;
-  if (import.meta.env?.DEV) window.__rb3d = { camera, controls };   // dev-only camera hook for tests
+  if (import.meta.env?.DEV) window.__rb3d = { camera, controls, renderer, scene };   // dev-only camera hook for tests
   controls.minDistance = 7; controls.maxDistance = 90;
   // Movable focal point: right-drag (or two-finger drag) pans along the
   // seafloor, arrow keys nudge it. The target is clamped to the play field.
@@ -2927,6 +2953,9 @@ export async function initReefScene3D(canvas) {
   controls.listenToKeyEvents(window);
 
   await loadStage('Shaping the seafloor', 22);
+  // 1.4 scenery art (scanned rock and sand relief). The reef still builds without it.
+  const sceneryAssets = await loadSceneryAssets(renderer).catch((e) => { console.warn('scenery art unavailable', e); return null; });
+  if (sceneryAssets) setHomeRockSurface(sceneryAssets.rock);
   // ── Lighting ────────────────────────────────────────────────────────────────
   const hemi = new THREE.HemisphereLight(0xcdeefc, 0x46483a, 1.05);
   scene.add(hemi);
@@ -2949,8 +2978,8 @@ export async function initReefScene3D(canvas) {
   const floorGeo = new THREE.PlaneGeometry(240, 240, 120, 120);
   const fp = floorGeo.attributes.position;
   const fc = new Float32Array(fp.count * 3);
-  const cCor = new THREE.Color(0xc2a96e);   // golden reef sand
-  const cSea = new THREE.Color(0x86a05f);   // warm grassy flats
+  const cCor = new THREE.Color(0xf2c23a);   // rich golden reef sand (1.4)
+  const cSea = new THREE.Color(0xf2c23a);   // 1.4: the seagrass basin shares the reef's golden sand
   const cBea = new THREE.Color(0xeadfb0);   // dry beach sand above the waterline
   const cTwi = new THREE.Color(0x22344f);   // dark twilight silt
   const tint = new THREE.Color();
@@ -2972,6 +3001,11 @@ export async function initReefScene3D(canvas) {
   const floorMat = new THREE.MeshStandardMaterial({
     color: 0xffffff, roughness: 1, map: sandTex, vertexColors: true,
     emissive: 0xaadfe8, emissiveIntensity: 0.13, emissiveMap: caustics });
+  if (sceneryAssets) {                       // scanned wind-rippled relief
+    sceneryAssets.sandNormal.repeat.set(20, 20);
+    floorMat.normalMap = sceneryAssets.sandNormal;
+    floorMat.normalScale.set(1.2, 1.2);
+  }
   const floor = new THREE.Mesh(floorGeo, floorMat);
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true; scene.add(floor);
@@ -3033,11 +3067,14 @@ export async function initReefScene3D(canvas) {
 
   // Coral-zone scatter: rocks and a few weed tufts around the reef grid,
   // slid outward along their ray until they clear the tiles.
+  const scatterStones = [];
   for (let i = 0; i < 22; i++) {
     const a = i * 2.399;
     let r = 12 + (i % 5) * 1.1, x, z;
     do { x = Math.cos(a) * r; z = Math.sin(a) * r; r += 1.5; } while (inBuildArea(x, z));
-    if (i % 3) {
+    if (i % 3 && sceneryAssets) {
+      scatterStones.push({ x, z, s: 1.1 + (i % 4) * 0.8 });   // 1.4: scanned boulders, instanced
+    } else if (i % 3) {
       const rock = new THREE.Mesh(new THREE.IcosahedronGeometry(0.5 + (i % 4) * 0.4, 0), rockMat);
       rock.position.set(x, terrainHeight(x, z) + 0.1, z);
       rock.rotation.set(a, a * 1.7, a * 0.5); rock.scale.y = 0.65;
@@ -3046,6 +3083,18 @@ export async function initReefScene3D(canvas) {
       weedTuft(x, z, 3 + (i % 3), 0x2f7d54);
     }
   }
+  // 1.4 scenery: sun shafts, kelp stands, seagrass meadows and the scanned
+  // outcrop along the far rim — six draw calls in all.
+  const backdrop = createBackdrop({ floorAt: terrainHeight, surfaceY: SURFACE_Y, sunPosition: sun.position,
+    assets: sceneryAssets, stones: scatterStones, buildArea: inBuildArea,
+    // the seagrass basin's expansion plots stay under grass until they are bought
+    plots: [[0, -5, 'nw'], [5, -5, 'ne'], [0, 10, 'sw'], [5, 10, 'se'], [0, -10, 'nw2'], [5, -10, 'ne2'], [0, 15, 'sw2'], [5, 15, 'se2']]
+      .map(([c0, r0, key]) => {
+        const zn = ZONES.seagrass, half = (zn.grid * TILE) / 2;
+        const x0 = zn.cx + c0 * TILE - half, z0 = zn.cz + r0 * TILE - half;
+        return { key, x0, x1: x0 + 5 * TILE, z0, z1: z0 + 5 * TILE };
+      }) });
+  scene.add(backdrop.group);
   // Seagrass-zone scatter: dense grass tufts across the flats around the grid.
   {
     const rnd = mulberry32(97);
@@ -3431,8 +3480,10 @@ export async function initReefScene3D(canvas) {
       for (let c = p.c0; c < p.c0 + EXP_SIZE; c++) addTile(zn, c, r);
     }
     expansions[zid].push(key);
+    if (zid === 'seagrass') backdrop.clearPlot(key);     // 1.4: the plot's seagrass makes way for tiles
   }
 
+  if (window.__rb3d) window.__rb3d.buildExpansion = buildExpansion;   // dev: tests
   // Sale markers: a translucent plot with a "＋ cost" label on each unbought
   // patch of an unlocked biome. Tapping one buys the expansion.
   function expLabelTex(cost) {
@@ -4495,6 +4546,9 @@ export async function initReefScene3D(canvas) {
     const seedBase = 4242 + coralCounter++ * 7919;
     const rnd = mulberry32(seedBase);
     g.userData = { grow: 0, buildSeed: seedBase };
+    // 1.4: weathered scanned rock with a doorway and corals (gfx/fishHomes.js).
+    if (STYLIZED_CORALS) g.add(buildFishHome(HIDEY_SPEC, rnd));
+    else {
     for (const [x, z, s, sy] of [[0, 0, 0.62, 0.7], [-0.42, 0.3, 0.4, 0.55], [0.44, 0.26, 0.36, 0.5]] ) {
       const r = new THREE.Mesh(new THREE.IcosahedronGeometry(0.7, 0), rockMat);
       r.position.set(x, 0.18 * sy, z);
@@ -4507,6 +4561,7 @@ export async function initReefScene3D(canvas) {
     hole.rotation.x = Math.PI / 2 - 0.35;
     hole.position.set(0.05, 0.3, 0.42);
     g.add(hole);
+    }
     g.traverse(o => { if (o.isMesh) o.castShadow = true; });
     g.rotation.y = rnd() * Math.PI * 2;
     g.userData.seed = rnd() * 6.28;
@@ -4668,6 +4723,15 @@ export async function initReefScene3D(canvas) {
       // staghorn is tucked at different levels, not lined up on a shelf.
       f.bedY = bedHeight(best) * (kind === 'branch' ? 0.8 + (Math.sin(f.phase * 9.1) * 0.5 + 0.5) * 0.45 : 1);
       f.bedR = (BED_R[kind] ?? 0.55) * (kind === 'branch' ? (best.scale?.y || 1) : 1);   // branch: in the arm cluster; under: beneath the plate
+      // 1.4: fish homes sleep their fish INSIDE — through the doorway of a
+      // Hidey-Hole or Grotto, down among the tentacles of an Anemone Haven.
+      const hb = STYLIZED_CORALS ? HOME_BED[best.userData.spec?.id] : null;
+      if (hb) {
+        const sc = best.userData.levelScale ?? (best.scale?.y || 1), ry = best.rotation.y, c = Math.cos(ry), sn = Math.sin(ry);
+        const toWorld = ([x, y, z]) => ({ x: (x * c + z * sn) * sc, y: y * sc, z: (-x * sn + z * c) * sc });
+        f.bedAt = toWorld(hb.at); f.bedDoor = toWorld(hb.door);
+        f.bedY = f.bedAt.y; f.bedR = hb.r * sc;
+      }
     }
     return best;
   }
@@ -4676,7 +4740,7 @@ export async function initReefScene3D(canvas) {
     f.home.userData.homed?.delete(f);
     f.home = null;
     f.bed = null;
-    f.bedY = undefined; f.bedR = undefined;
+    f.bedY = undefined; f.bedR = undefined; f.bedAt = f.bedDoor = undefined;
     // Wake pointing the way we slept, so steering resumes without a snap.
     if (f.hdg !== undefined && f.g) f.hdg = f.g.rotation.y;
   }
@@ -6310,6 +6374,18 @@ export async function initReefScene3D(canvas) {
   }
   // Dev hook: where every fish is bedded down right now.
   if (import.meta.env?.DEV && window.__rb3d) {
+    // Dev: a test reef of the three fish homes with tenants, and a clock to set.
+    window.__rb3d.devHomes = (fishIds) => {
+      [['anemoneHome', 2], ['reefCave', 5], ['hideyHole', 8]].forEach(([id, c]) =>
+        addCoral(CORAL_SPECIES[id] ?? LOCAL_SPECS[id], tileAt('coral', c, 5)));
+      fishIds.forEach(id => packSpawnFish(FISH_SPECIES[id]));
+      return shelters.length;
+    };
+    window.__rb3d.setTime = (v) => { timeOfDay = v; };
+    window.__rb3d.sleepers = () => fishes.filter(f => f.home).map(f => {
+      const h = f.home.position, p = f.g.position;
+      return f.id + '→' + f.home.userData.spec.id + (f.bed ? ' abed' : ' en route') + ' d=' + Math.hypot(p.x - h.x, p.z - h.z).toFixed(2) + ' y=' + (p.y - h.y).toFixed(2);
+    });
     window.__rb3d.beds = () => fishes.map(f => ({ id: f.id, home: f.home?.userData.spec?.id ?? null, kind: f.home ? bedKind(f.home) : null, pref: preferredBed(FISH_SPECIES[f.id] ?? {})?.id ?? null }));
   }
 
@@ -6505,6 +6581,24 @@ export async function initReefScene3D(canvas) {
         setsClaimed: [], tiersClaimed: [], rewardClaimed: false };
     }
     if (ev3 && ev3.earned == null) ev3.earned = ev3.tokens;   // saves from before Events 2.0
+    ev3DailyLadder();
+  }
+  // The milestone ladder resets every day (same UTC day as the daily quests):
+  // each new day, every rung the event's tokens-EARNED total has reached pays
+  // out again. Only the ladder's claimed rungs reset — the token balance and
+  // the earned total run the whole event. A save from before the daily ladder
+  // has no day stamp; it is stamped without a reset, so updating mid-day does
+  // not pay that day's rungs twice.
+  function ev3DailyLadder() {
+    if (!ev3 || !ev3Live()) return false;
+    const today = EV_TODAY();
+    if (ev3.ladderDay === today) return false;
+    const fresh = ev3.ladderDay == null;
+    ev3.ladderDay = today;
+    if (fresh) return false;
+    ev3.tiersClaimed = [];
+    ev3GrantTiers();
+    return true;
   }
   // Bioluminescence Night adds a spark-popping line to every other quest set —
   // 3D only (Classic has no sparks), so it is layered on here, after the shared
@@ -6560,7 +6654,7 @@ export async function initReefScene3D(canvas) {
       ev3.tiersClaimed.push(i);
       if (tier.reward.be) be = Math.min(be + tier.reward.be, beMax);
       if (tier.reward.pearls) pearls += tier.reward.pearls;
-      droneQueue.push(`🎟 Milestone: ${tier.label} for reaching ${tier.threshold} tokens earned.`);
+      droneQueue.push(`🎟 Today's milestone: ${tier.label} for ${tier.threshold} tokens earned.`);
     });
   }
   // Tokens come in two counts: `earned` over the whole event (unlocks shop
@@ -6690,10 +6784,19 @@ export async function initReefScene3D(canvas) {
     { id: 'deep_roots', name: 'Deep Roots', desc: 'Grow a coral to level 5', reward: { pearls: 10 }, met: () => placedCorals.some(c => (c.level ?? 1) >= 5) },
     { id: 'beachcomber', name: 'Beachcomber', desc: 'Find 3 curiosities beyond the reef', reward: { pearls: 10 }, met: () => eggsClaimed.size >= 3 },
   ];
+  // Steam build (desktop/steam.cjs): achievements earned before Steam, or on
+  // another device, are pushed once the saved reef has loaded; the friends
+  // list shows the reef's level.
+  function steamSync() {
+    if (!window.reefSteam) return;
+    window.reefSteam.unlock([...achUnlocked]);
+    window.reefSteam.presence(`Level ${level} reef`);
+  }
   function checkAch() {
     for (const a of ACH3) {
       if (achUnlocked.has(a.id) || !a.met()) continue;
       achUnlocked.add(a.id);
+      window.reefSteam?.unlock(a.id);                 // Steam build: mirror it to the Steam achievement
       if (a.reward.be) be = Math.min(be + a.reward.be, beMax);
       if (a.reward.polyps) polyps = Math.min(polyps + a.reward.polyps, POLYP_MAX);
       if (a.reward.pearls) pearls += a.reward.pearls;
@@ -6789,7 +6892,7 @@ export async function initReefScene3D(canvas) {
     greet: (def) => [`${def.icon} ${def.name}! ${def.description}`, `Welcome to ${def.name}. Quests earn tokens; tokens buy the specials.`],
     idle: (next, when) => next ? `Nothing on right now. ${next.icon} ${next.name} starts ${when}. I'm already excited. Quietly.` : 'No events on the calendar. Enjoy the quiet.',
     quests: 'Finish a set, claim the tokens. The next set is harder. That\'s how ladders work.',
-    milestones: 'Every token you earn counts here, even the ones you\'ve spent.',
+    milestones: 'Every token you earn counts here, even the ones you\'ve spent. The ladder pays out again each day.',
     shop: 'Event specials. Tokens only — and each one unlocks once you\'ve earned enough. No shortcuts, not even pearls.',
     claimed: (n) => [`+${n} tokens. Nicely done.`, `${n} tokens, banked. Onward.`],
     locked: (n) => `Not yet — that one opens at ${n} tokens earned.`,
@@ -6804,7 +6907,7 @@ export async function initReefScene3D(canvas) {
     balances: () => ev3 && ev3Live() ? [['🎟', ev3.tokens], ['earned', ev3.earned ?? ev3.tokens]] : [],
   });
   const evQuestShelf = eventCounter.shelf('Quests', '…', EVENT_LINES.quests);
-  const evMileShelf = eventCounter.shelf('Milestones', 'on tokens earned', EVENT_LINES.milestones);
+  const evMileShelf = eventCounter.shelf('Milestones', 'on tokens earned · resets daily', EVENT_LINES.milestones);
   const evShopShelf = eventCounter.shelf('Event Shop', 'tokens only · unlock by earning', EVENT_LINES.shop);
   let evSig = '';
   function fillEvent() {
@@ -6858,7 +6961,7 @@ export async function initReefScene3D(canvas) {
       if (tier.shopOnly || tier.reward?.exclusive) return;
       const got = ev3.tiersClaimed.includes(i);
       const it = eventCounter.card(evMileShelf, { key: `tier${i}`, icon: got ? '✅' : '🎁', name: tier.label,
-        sub: got ? 'claimed' : `at ${tier.threshold} 🎟 earned`, say: EVENT_LINES.milestones });
+        sub: got ? 'claimed today' : `at ${tier.threshold} 🎟 earned`, say: EVENT_LINES.milestones });
       if (!got) it.card.classList.add('locked');
     });
     ev3ShopItems(def).forEach((item) => {
@@ -9094,10 +9197,11 @@ export async function initReefScene3D(canvas) {
   scene.add(sparks);
 
   await loadStage('Waking Bubbles', 93);
+  steamSync();
   // ── Render loop ──────────────────────────────────────────────────────────────
   const clock = new THREE.Clock();
   const SUN_DAY = new THREE.Color(0xeaf6ff), SUN_NIGHT = new THREE.Color(0x8fb3e8);
-  const FOG_DAY = new THREE.Color(0x11486a), FOG_NIGHT = new THREE.Color(0x071726);
+  const FOG_DAY = new THREE.Color(WATER.fogDay), FOG_NIGHT = new THREE.Color(0x071726);
   const FOG_BIO = new THREE.Color(0x040a1c);   // Bioluminescence Night: deep indigo
   let running = true;
   let lastSlow = 0;
@@ -9135,6 +9239,7 @@ export async function initReefScene3D(canvas) {
       nestTick();
       for (const g of corals) growCoral(g);
       seedTick();
+      if (ev3DailyLadder()) { refreshHud(); save(); }   // the day rolled over with the reef open
       // 🔬 Overdue survey with Bubbles not on site (e.g. loaded a save whose
       // clock ran out offline before she reaches the grove): resolve directly.
       // When she IS on site, her scan loop delivers the verdict — the final
@@ -9206,7 +9311,8 @@ export async function initReefScene3D(canvas) {
     // the air clears and the beach reads in true colors at any distance.
     const wantClear = clamp((camera.position.y - SURFACE_Y) / 3, 0, 1);
     fogEase += (wantClear - fogEase) * Math.min(1, dt * 3);
-    scene.fog.density = 0.011 * (1 - fogEase * 0.93);
+    scene.fog.density = WATER.fogDensity * (1 - fogEase * 0.93);
+    backdrop.update(t, 1 - nf, fogEase, camera.position.y);
     floorMat.emissiveIntensity = 0.13 * (1 - nf * 0.75);   // moonlit caustics are faint
 
     for (const g of corals) {
@@ -9314,12 +9420,16 @@ export async function initReefScene3D(canvas) {
         // first, then a quick burrow-in wiggle, then a slow-breathing sleep
         // hover (the sideways sleep-lean comes from the roll pass below).
         const hp = f.home.position;
-        const tx = hp.x + Math.sin(f.phase * 2.6) * (f.bedR ?? 0.55);
-        const tz = hp.z + Math.cos(f.phase * 3.1) * (f.bedR ?? 0.55);
         const cur = f.g.position;
+        // A fish home is entered by its door: swim to the doorstep first, and
+        // only then tuck in to the bed inside.
+        const door = f.bedDoor && !f.bed ? f.bedDoor : null;
+        const off = door ?? f.bedAt;
+        const tx = hp.x + (off?.x ?? 0) + (door ? 0 : Math.sin(f.phase * 2.6) * (f.bedR ?? 0.55));
+        const tz = hp.z + (off?.z ?? 0) + (door ? 0 : Math.cos(f.phase * 3.1) * (f.bedR ?? 0.55));
         const dxh = tx - cur.x, dzh = tz - cur.z;
-        if (!f.bed && dxh * dxh + dzh * dzh > 2.6) {
-          const ty = Math.max(hp.y + 1.4, terrainHeight(cur.x, cur.z) + 0.9);
+        if (!f.bed && dxh * dxh + dzh * dzh > (door ? 0.09 : 2.6)) {
+          const ty = door ? hp.y + door.y : Math.max(hp.y + 1.4, terrainHeight(cur.x, cur.z) + 0.9);
           const dyh = ty - cur.y;
           const d = Math.sqrt(dxh * dxh + dyh * dyh + dzh * dzh);
           const step = Math.min((f.spd ?? 1.2) * 1.05 * dt, d);
@@ -9333,7 +9443,7 @@ export async function initReefScene3D(canvas) {
         } else {
           if (!f.bed) f.bed = t;                      // arrived — tuck in
           const settle = clamp((t - f.bed) / 1.1, 0, 1);
-          const ty = hp.y + (f.bedY ?? 0.5) - 0.14 * settle + Math.sin(t * 0.8 + f.phase) * 0.05;
+          const ty = hp.y + (f.bedY ?? 0.5) - (f.bedAt ? 0 : 0.14 * settle) + Math.sin(t * 0.8 + f.phase) * (f.bedAt ? 0.02 : 0.05);
           const k = Math.min(1, dt * 1.6);
           cur.set(cur.x + (tx - cur.x) * k, cur.y + (ty - cur.y) * k, cur.z + (tz - cur.z) * k);
           f.g.rotation.y += Math.sin(t * 13 + f.phase) * 0.3 * (1 - settle);   // burrow wiggle
@@ -9772,3 +9882,7 @@ function buildVent(scene, pos) {
   }
   return { plumeUpdate };
 }
+
+// RB-1402: the reference reef (reference.html, dev only) plants the game's own
+// corals under the new renderer. Exports only — nothing above is changed.
+export { makeCoral };
