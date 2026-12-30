@@ -6597,6 +6597,14 @@ export async function initReefScene3D(canvas) {
     ev3.ladderDay = today;
     if (fresh) return false;
     ev3.tiersClaimed = [];
+    // The quest sets start over each day too: back to the first set, nothing
+    // claimed, counts at zero. Finishing every set in one day earns the event
+    // reward; that stays earned (and is paid once) across the resets.
+    if (ev3.setsClaimed.length >= (ev3Def()?.questSets.length ?? Infinity)) ev3.setsAllDone = true;
+    ev3.setsClaimed = [];
+    ev3.setIdx = 0;
+    ev3.prog = {};
+    ev3Snapshot();
     ev3GrantTiers();
     return true;
   }
@@ -6673,7 +6681,7 @@ export async function initReefScene3D(canvas) {
       ev3.setIdx++;
       ev3.prog = {};
       ev3Snapshot();
-    }
+    } else ev3.setsAllDone = true;
     refreshHud(); save();
   }
   // Event Shop — the event's exclusives, bought with event tokens only, each
@@ -6807,9 +6815,13 @@ export async function initReefScene3D(canvas) {
     }
   }
 
+  if (import.meta.env?.DEV && window.__rb3d) window.__rb3d.ev3 = {   // dev: tests
+    get: () => ev3, claim: ev3ClaimSet, roll: ev3DailyLadder,
+    fill: () => { ev3Def().questSets[ev3.setIdx].challenges.forEach((c, i) => { ev3.prog[i] = c.target; }); },
+  };
   function ev3ClaimReward() {
     const def = ev3Def();
-    if (!ev3 || !def || ev3.rewardClaimed || ev3.setsClaimed.length < def.questSets.length) return;
+    if (!ev3 || !def || ev3.rewardClaimed || !(ev3.setsAllDone || ev3.setsClaimed.length >= def.questSets.length)) return;
     ev3.rewardClaimed = true;
     if (def.reward?.be) be = Math.min(be + def.reward.be, beMax);
     if (def.reward?.pearls) pearls += def.reward.pearls;
@@ -6933,7 +6945,7 @@ export async function initReefScene3D(canvas) {
     evMileShelf.el.style.display = ''; evShopShelf.el.style.display = '';
     const days = Math.max(0, Math.round((new Date(def.endDate + 'T00:00:00') - new Date(EV_TODAY() + 'T00:00:00')) / 864e5));
     evQuestShelf.el.querySelector('span').textContent = 'Quests';
-    evQuestShelf.el.querySelector('small').textContent = `${days} day${days === 1 ? '' : 's'} left · set ${Math.min(ev3.setIdx + 1, def.questSets.length)} of ${def.questSets.length}`;
+    evQuestShelf.el.querySelector('small').textContent = `${days} day${days === 1 ? '' : 's'} left · set ${Math.min(ev3.setIdx + 1, def.questSets.length)} of ${def.questSets.length} · resets daily`;
     def.questSets.forEach((set, si) => {
       const claimed = ev3.setsClaimed.includes(si);
       const current = si === ev3.setIdx && !claimed;
@@ -6950,7 +6962,7 @@ export async function initReefScene3D(canvas) {
         } }] : [] });
       if (future) it.card.classList.add('locked');
     });
-    const allDone = ev3.setsClaimed.length >= def.questSets.length;
+    const allDone = ev3.setsAllDone || ev3.setsClaimed.length >= def.questSets.length;
     if (allDone) {
       eventCounter.card(evQuestShelf, { key: 'reward', icon: '🏆', name: 'Event reward',
         sub: ev3.rewardClaimed ? EVENT_LINES.done : `+${def.reward?.be ?? 0} 🫧 · +${def.reward?.pearls ?? 0} 💎`,

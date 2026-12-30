@@ -1,0 +1,15 @@
+"AppBuild"
+{
+	// steamcmd +login <account> +run_app_build <full path>/app_build.vdf +quit
+	// Replace 0000000 with Reef Bloom's app ID and 0000001-3 with its depot IDs.
+	"AppID" "0000000"
+	"Desc" "Reef Bloom desktop build"
+	"ContentRoot" "../dist-steam"
+	"BuildOutput" "../dist-steam/steampipe-output"
+	"Depots"
+	{
+		"0000001" { "FileMapping" { "LocalPath" "win-unpacked/*" "DepotPath" "." "recursive" "1" } }
+		"0000002" { "FileMapping" { "LocalPath" "mac-universal/*" "DepotPath" "." "recursive" "1" } }
+		"0000003" { "FileMapping" { "LocalPath" "linux-unpacked/*" "DepotPath" "." "recursive" "1" } }
+	}
+}

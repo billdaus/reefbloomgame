@@ -1,7 +1,7 @@
 {
   "name": "reef-bloom-desktop",
   "productName": "Reef Bloom",
-  "version": "1.3.0",
+  "version": "1.3.4",
   "description": "Reef Bloom Desktop Edition \u2014 an Electron shell around the app build, for Macs older than Catalyst allows (macOS 10.15 Catalina and up), Linux and Windows.",
   "private": true,
   "main": "main.cjs",
@@ -11,7 +11,11 @@
     "start": "electron .",
     "dist:mac": "electron-builder --mac --x64",
     "dist:linux": "electron-builder --linux --x64",
-    "dist:win": "electron-builder --win --x64"
+    "dist:win": "electron-builder --win --x64",
+    "start:steam": "RB_STEAM=1 electron .",
+    "steam:mac": "electron-builder --mac dir --universal -c.extraMetadata.steam=true -c.directories.output=dist-steam -c.mac.target=dir",
+    "steam:linux": "electron-builder --linux dir --x64 -c.extraMetadata.steam=true -c.directories.output=dist-steam",
+    "steam:win": "electron-builder --win dir --x64 -c.extraMetadata.steam=true -c.directories.output=dist-steam"
   },
   "devDependencies": {
     "electron": "32.3.3",
@@ -27,6 +31,9 @@
     },
     "files": [
       "main.cjs",
+      "steam.cjs",
+      "preload.cjs",
+      "steam/steam.json",
       "app/**/*"
     ],
     "mac": {
@@ -85,7 +92,13 @@
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "artifactName": "Reef-Bloom-${version}-Desktop-windows-setup.${ext}"
-    }
+    },
+    "asarUnpack": [
+      "node_modules/steamworks.js/dist/**"
+    ]
   },
-  "homepage": "https://reefbloomgame.com"
+  "homepage": "https://reefbloomgame.com",
+  "dependencies": {
+    "steamworks.js": "^0.4.0"
+  }
 }
