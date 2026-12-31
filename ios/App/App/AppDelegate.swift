@@ -47,6 +47,12 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         // Called when the application is about to terminate. Save data if appropriate. See also applicationDidEnterBackground:.
     }
 
+    // The scene lifecycle (below) is required from the iOS 27 SDK on: without
+    // it the system stops the app at launch.
+    func application(_ application: UIApplication, configurationForConnecting connectingSceneSession: UISceneSession, options: UIScene.ConnectionOptions) -> UISceneConfiguration {
+        return UISceneConfiguration(name: "Default Configuration", sessionRole: connectingSceneSession.role)
+    }
+
     func application(_ app: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {
         // Called when the app was launched with a url. Feel free to add additional processing here,
         // but if you want the App API to support tracking app url opens, make sure to keep this call
@@ -60,4 +66,49 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         return ApplicationDelegateProxy.shared.application(application, continue: userActivity, restorationHandler: restorationHandler)
     }
 
+}
+
+// One window, loaded from Main.storyboard by the scene manifest in Info.plist.
+class SceneDelegate: UIResponder, UIWindowSceneDelegate {
+
+    var window: UIWindow?
+
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
+        // Plugins still look for the window on the app delegate.
+        (UIApplication.shared.delegate as? AppDelegate)?.window = window
+        if let windowScene = scene as? UIWindowScene { SceneDelegate.applyMacMinimumSize(windowScene) }
+        // Launched by a link: hand it on exactly as the app delegate used to.
+        for context in connectionOptions.urlContexts {
+            _ = ApplicationDelegateProxy.shared.application(UIApplication.shared, open: context.url, options: [:])
+        }
+        for activity in connectionOptions.userActivities {
+            _ = ApplicationDelegateProxy.shared.application(UIApplication.shared, continue: activity, restorationHandler: { _ in })
+        }
+    }
+
+    func sceneDidBecomeActive(_ scene: UIScene) {
+        if let windowScene = scene as? UIWindowScene { SceneDelegate.applyMacMinimumSize(windowScene) }
+    }
+
+    func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
+        for context in URLContexts {
+            _ = ApplicationDelegateProxy.shared.application(UIApplication.shared, open: context.url, options: [:])
+        }
+    }
+
+    func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
+        _ = ApplicationDelegateProxy.shared.application(UIApplication.shared, continue: userActivity, restorationHandler: { _ in })
+    }
+
+    // Mac edition: the reef lays out for a landscape tablet, so keep the window
+    // from being squeezed below that.
+    static func applyMacMinimumSize(_ scene: UIWindowScene) {
+        var onMac = false
+        #if targetEnvironment(macCatalyst)
+        onMac = true
+        #else
+        if #available(iOS 14.0, *) { onMac = ProcessInfo.processInfo.isiOSAppOnMac }
+        #endif
+        if onMac { scene.sizeRestrictions?.minimumSize = CGSize(width: 900, height: 600) }
+    }
 }
